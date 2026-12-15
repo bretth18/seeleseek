@@ -5,9 +5,6 @@ import Synchronization
 @testable import SeeleseekCore
 @testable import seeleseek
 
-/// Drives the real inbound F-connection path (`handleFileTransferConnection`
-/// → `receiveFileDataFromPeer`) with the real `TransferState`, against a
-/// loopback uploader paced like a WAN link.
 @MainActor
 @Suite("Download throughput", .serialized, .timeLimit(.minutes(3)))
 struct DownloadThroughputTests {
@@ -111,9 +108,7 @@ struct DownloadThroughputTests {
         }
 
         let loadTask = load?()
-        // Measured on the uploader's side, over the data phase only: the
-        // rate the peer sees, excluding fixed MainActor waits at setup and
-        // completion.
+        // Data phase only: setup and completion include fixed MainActor waits.
         let wallStart = ContinuousClock.now
         let secs = try await withThrowingTaskGroup(of: Double?.self) { group in
             var iterator = accepted.makeAsyncIterator()
@@ -144,10 +139,8 @@ struct DownloadThroughputTests {
     }
 }
 
-/// Uploader side of an F connection: sends FileTransferInit, reads the
-/// 8-byte offset, then streams `size` bytes in 1448-byte segments paced to
-/// `rate`. Each send awaits the kernel, so a receiver that stops reading
-/// stalls it the way TCP flow control stalls a real uploader.
+/// Each send awaits the kernel, so a receiver that stops reading stalls it
+/// like TCP flow control stalls a real uploader.
 nonisolated enum PacedUploader {
     /// Returns seconds from the first data byte to the last send completing.
     @concurrent static func run(port: NWEndpoint.Port, token: UInt32, size: Int, rate: Int) async throws -> Double {

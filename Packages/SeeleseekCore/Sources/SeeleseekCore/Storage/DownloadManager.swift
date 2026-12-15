@@ -345,7 +345,7 @@ public actor DownloadManager {
         settings = snapshot
     }
 
-    /// Total across all downloads; 0 = unlimited.
+    /// 0 = unlimited.
     public func setDownloadSpeedLimit(kbPerSecond: Int) {
         rateLimiter.setLimit(bytesPerSecond: kbPerSecond > 0 ? Int64(kbPerSecond) * 1024 : 0)
     }
@@ -1415,8 +1415,8 @@ public actor DownloadManager {
         logger.info("File transfer complete and verified: \(actualSize) bytes received")
     }
 
-    /// Returns the chunk, whether the peer closed, and when the chunk
-    /// arrived (before this actor was re-entered).
+    /// The arrival time is taken before this actor is re-entered, so actor
+    /// contention is not counted as socket wait.
     private func receiveChunkWithStatus(connection: NWConnection, maxLength: Int, timeout: TimeInterval = 30) async throws -> (Data, Bool, ContinuousClock.Instant) {
         // Race the receive against a 30s stall timeout (same shape as the
         // inbound path). Without it, a half-open peer suspends the receive

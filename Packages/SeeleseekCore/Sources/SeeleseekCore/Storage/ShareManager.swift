@@ -348,8 +348,7 @@ public actor ShareManager {
     private var rescanPending = false
     private var shareHiddenFiles = false
 
-    /// A change reindexes after any scan already running or queued, so a
-    /// scan that started with the old value cannot leave the index stale.
+    /// Queued behind any running scan, which may have read the old value.
     public func setShareHiddenFiles(_ share: Bool) {
         guard share != shareHiddenFiles else { return }
         shareHiddenFiles = share

@@ -1,10 +1,7 @@
 import Foundation
 import Synchronization
 
-/// One budget shared by every transfer it is handed to, so the limit caps
-/// the total rate rather than each transfer's rate. Callers pace the socket
-/// by waiting before their next read, which lets TCP flow control slow the
-/// peer down.
+/// One budget for all transfers, so the limit caps the total.
 public final class TransferRateLimiter: Sendable {
     private struct State {
         var bytesPerSecond: Int64 = 0
@@ -26,8 +23,7 @@ public final class TransferRateLimiter: Sendable {
         }
     }
 
-    /// Accounts for `bytes` just transferred; returns how long to wait
-    /// before the next read.
+    /// Returns how long to wait before the next read or write.
     public func consume(_ bytes: Int) -> Duration {
         state.withLock { s in
             guard s.bytesPerSecond > 0, bytes > 0 else { return .zero }
@@ -40,8 +36,7 @@ public final class TransferRateLimiter: Sendable {
         }
     }
 
-    /// Largest read or write to ask for. Under a limit this keeps each
-    /// transfer's turn short, so one waiting behind several others is not
+    /// Kept small under a limit so a transfer queued behind others is not
     /// silent long enough for the peer to drop it.
     public var maxChunk: Int {
         let rate = state.withLock { $0.bytesPerSecond }

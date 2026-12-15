@@ -398,7 +398,6 @@ public actor NetworkClient {
         searchResponsePolicy = policy
     }
 
-    /// When false, browse requests are answered with an empty share list.
     public private(set) var allowBrowsing = true
 
     public func setAllowBrowsing(_ allow: Bool) {

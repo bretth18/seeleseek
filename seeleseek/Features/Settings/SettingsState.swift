@@ -280,7 +280,6 @@ final class SettingsState: DownloadSettingsProviding {
             onDownloadSpeedLimitChange?(downloadSpeedLimit)
         }
     }
-    /// KB/s, 0 = unlimited.
     var onDownloadSpeedLimitChange: ((Int) -> Void)?
 
     // MARK: - Search Settings

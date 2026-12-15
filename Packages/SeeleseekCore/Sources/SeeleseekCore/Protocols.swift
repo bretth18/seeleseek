@@ -74,9 +74,7 @@ public protocol TransferTracking: AnyObject, Sendable {
 }
 
 extension TransferTracking {
-    /// Progress from the transfer loops is posted, never awaited: awaiting
-    /// the MainActor there stops the socket being read or written while the
-    /// UI is busy, and the peer's TCP window collapses with it.
+    /// Never awaited: an await here stops the transfer loop while the main thread is busy.
     public nonisolated func postProgress(id: UUID, bytes: UInt64, speed: Int64) {
         Task { @MainActor in
             self.updateTransfer(id: id) { t in

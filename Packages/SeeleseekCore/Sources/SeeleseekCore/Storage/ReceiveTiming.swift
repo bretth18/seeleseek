@@ -1,9 +1,6 @@
 import Foundation
 
-/// Splits a download's time into waiting on the socket, pacing for the speed
-/// limit, and everything else (our own per-chunk work). A slow transfer with
-/// a large "other" share is slow on our side; one that is nearly all socket
-/// wait is slow on the network or the peer.
+/// Splits a download's time into socket wait, speed-limit pacing, and other (our own work).
 struct ReceiveTiming {
     let path: String
     private let start: ContinuousClock.Instant

@@ -52,7 +52,6 @@ public actor UploadManager {
     }
     public var maxQueuedPerUser = 50  // Max files queued per user (nicotine+ default)
     public var uploadSpeedLimit: Int64? = nil  // bytes per second, nil = unlimited
-    /// Shared by all uploads: the limit is a total, not per upload.
     private let rateLimiter = TransferRateLimiter()
 
     /// Update the concurrent-upload cap. If the cap grew, kick `processQueue()`
