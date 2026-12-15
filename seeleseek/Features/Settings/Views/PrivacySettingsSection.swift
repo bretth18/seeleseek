@@ -22,7 +22,6 @@ struct PrivacySettingsSection: View {
             settingsHeader("Privacy")
 
             settingsGroup("Visibility") {
-                settingsToggle("Show online status", isOn: $settings.showOnlineStatus)
                 settingsToggle("Allow users to browse my files", isOn: $settings.allowBrowsing)
             }
 

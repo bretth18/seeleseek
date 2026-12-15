@@ -121,6 +121,10 @@ final class AppState {
         let downloadSettings = DownloadSettingsSnapshot(from: settings)
         Task {
             await downloadManager.configure(networkClient: client, transferState: self.transferState, statisticsState: self.statisticsState, uploadManager: self.uploadManager, settings: downloadSettings, metadataReader: metadataReader)
+            await downloadManager.setDownloadSpeedLimit(kbPerSecond: self.settings.downloadSpeedLimit)
+        }
+        settings.onDownloadSpeedLimitChange = { [weak downloadManager] newValue in
+            Task { await downloadManager?.setDownloadSpeedLimit(kbPerSecond: newValue) }
         }
         settings.onDownloadSettingsChange = { [weak self, weak downloadManager] in
             guard let self, let downloadManager else { return }
@@ -193,6 +197,15 @@ final class AppState {
         Task { await client.updateSearchResponsePolicy(initialPolicy) }
         settings.onSearchResponsePolicyChange = { [weak client] policy in
             Task { await client?.updateSearchResponsePolicy(policy) }
+        }
+
+        let initialAllowBrowsing = settings.allowBrowsing
+        Task { await client.setAllowBrowsing(initialAllowBrowsing) }
+        settings.onAllowBrowsingChange = { [weak client] allow in
+            Task { await client?.setAllowBrowsing(allow) }
+        }
+        settings.onShareHiddenFilesChange = { [weak client] share in
+            Task { await client?.shareManager.setShareHiddenFiles(share) }
         }
     }
 
@@ -536,6 +549,7 @@ final class AppState {
             // Previews and the test host skip configure(), so neither
             // scans the filesystem.
             let client = networkClient
+            await client.shareManager.setShareHiddenFiles(self.settings.shareHiddenFiles)
             await client.shareManager.loadPersistedFolders()
             await client.shareManager.rescanAll()
         }
@@ -656,9 +670,6 @@ final class AppState {
             if defaults.object(forKey: "settings.enableUPnP") != nil {
                 try await SettingsRepository.set("enableUPnP", value: defaults.bool(forKey: "settings.enableUPnP"))
             }
-            if let slots = defaults.object(forKey: "settings.maxDownloadSlots") as? Int {
-                try await SettingsRepository.set("maxDownloadSlots", value: slots)
-            }
             if let slots = defaults.object(forKey: "settings.maxUploadSlots") as? Int {
                 try await SettingsRepository.set("maxUploadSlots", value: slots)
             }
@@ -687,7 +698,6 @@ final class AppState {
         let pairs: [(old: String, new: String)] = [
             ("settings.listenPort",            "settingsListenPort"),
             ("settings.enableUPnP",            "settingsEnableUPnP"),
-            ("settings.maxDownloadSlots",      "settingsMaxDownloadSlots"),
             ("settings.maxUploadSlots",        "settingsMaxUploadSlots"),
             ("settings.uploadSpeedLimit",      "settingsUploadSpeedLimit"),
             ("settings.downloadSpeedLimit",    "settingsDownloadSpeedLimit"),
@@ -766,6 +776,7 @@ final class AppState {
         // UploadManager are suppressed. Re-apply after the load completes.
         await uploadManager.setMaxConcurrentUploads(settings.maxUploadSlots)
         await uploadManager.setUploadSpeedLimit(kbPerSecond: settings.uploadSpeedLimit)
+        await downloadManager.setDownloadSpeedLimit(kbPerSecond: settings.downloadSpeedLimit)
 
         // Rearm any retry timers that were mid-backoff when the app last
         // quit. Without this, a row scheduled to retry in 28 minutes but

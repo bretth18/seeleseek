@@ -73,6 +73,22 @@ public protocol TransferTracking: AnyObject, Sendable {
     func findSalvageableDownload(username: String, filename: String) -> Transfer?
 }
 
+extension TransferTracking {
+    /// Progress from the transfer loops is posted, never awaited: awaiting
+    /// the MainActor there stops the socket being read or written while the
+    /// UI is busy, and the peer's TCP window collapses with it.
+    public nonisolated func postProgress(id: UUID, bytes: UInt64, speed: Int64) {
+        Task { @MainActor in
+            self.updateTransfer(id: id) { t in
+                // A post can land after the completion or failure write.
+                guard t.status == .transferring else { return }
+                t.bytesTransferred = bytes
+                t.speed = speed
+            }
+        }
+    }
+}
+
 // MARK: - Statistics Recording
 
 /// Protocol for recording transfer statistics. Implemented by the app's StatisticsState.

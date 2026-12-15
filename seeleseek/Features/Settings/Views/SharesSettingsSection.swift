@@ -43,7 +43,6 @@ struct SharesSettingsSection: View {
             }
 
             settingsGroup("Options") {
-                settingsToggle("Rescan on startup", isOn: $settings.rescanOnStartup)
                 settingsToggle("Share hidden files", isOn: $settings.shareHiddenFiles)
             }
         }

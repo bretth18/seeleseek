@@ -39,15 +39,8 @@ struct SettingsStateLaunchPersistenceTests {
 
         settings.enableNotifications = false
         settings.notificationSound = false
-        settings.rescanOnStartup = false
         settings.shareHiddenFiles = true
-        settings.autoFetchMetadata = false
-        settings.autoFetchAlbumArt = false
-        settings.embedAlbumArt = false
         settings.setFolderIcons = false
-        settings.organizeDownloads = true
-        settings.organizationPattern = "{album}/{filename}"
-        settings.showOnlineStatus = false
         settings.allowBrowsing = false
 
         let restored = SettingsState(defaults: defaults)
@@ -55,15 +48,8 @@ struct SettingsStateLaunchPersistenceTests {
 
         #expect(restored.enableNotifications == false)
         #expect(restored.notificationSound == false)
-        #expect(restored.rescanOnStartup == false)
         #expect(restored.shareHiddenFiles == true)
-        #expect(restored.autoFetchMetadata == false)
-        #expect(restored.autoFetchAlbumArt == false)
-        #expect(restored.embedAlbumArt == false)
         #expect(restored.setFolderIcons == false)
-        #expect(restored.organizeDownloads == true)
-        #expect(restored.organizationPattern == "{album}/{filename}")
-        #expect(restored.showOnlineStatus == false)
         #expect(restored.allowBrowsing == false)
     }
 }

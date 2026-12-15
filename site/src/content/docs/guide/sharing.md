@@ -28,13 +28,12 @@ Each shared folder shows its name, path, file count, and total size.
 ## Manage Shared Folders
 
 - To remove a folder, click the red minus button adjacent to it.
-- To scan all folders again, click the **Rescan** button.
+- The app scans all shared folders at each start. To scan all folders again, click the **Rescan** button.
 - The index keeps metadata for each file: the filename, size, bitrate, and duration.
 
 ## Share Options
 
-- **Rescan on startup** — The app scans the shared folders again at each start. The default is on.
-- **Share hidden files** — The shares include files with names that start with `.`. The default is off.
+- **Share hidden files** — The shares include files and folders with names that start with `.`. A change starts a new scan. The default is off.
 
 ## Your Shares as Other Users See Them
 

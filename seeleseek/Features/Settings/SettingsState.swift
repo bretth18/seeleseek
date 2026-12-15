@@ -117,7 +117,6 @@ final class SettingsState: DownloadSettingsProviding {
     // MARK: - Keys (for UserDefaults fallback)
     private let listenPortKey = "settingsListenPort"
     private let enableUPnPKey = "settingsEnableUPnP"
-    private let maxDownloadSlotsKey = "settingsMaxDownloadSlots"
     private let maxUploadSlotsKey = "settingsMaxUploadSlots"
     private let uploadSpeedLimitKey = "settingsUploadSpeedLimit"
     private let downloadSpeedLimitKey = "settingsDownloadSpeedLimit"
@@ -147,15 +146,8 @@ final class SettingsState: DownloadSettingsProviding {
     private let autoJoinRoomsKey = "settingsAutoJoinRooms"
     private let enableNotificationsKey = "settingsEnableNotifications"
     private let notificationSoundEnabledKey = "settingsNotificationSoundEnabled"
-    private let rescanOnStartupKey = "settingsRescanOnStartup"
     private let shareHiddenFilesKey = "settingsShareHiddenFiles"
-    private let autoFetchMetadataKey = "settingsAutoFetchMetadata"
-    private let autoFetchAlbumArtKey = "settingsAutoFetchAlbumArt"
-    private let embedAlbumArtKey = "settingsEmbedAlbumArt"
     private let setFolderIconsKey = "settingsSetFolderIcons"
-    private let organizeDownloadsKey = "settingsOrganizeDownloads"
-    private let organizationPatternKey = "settingsOrganizationPattern"
-    private let showOnlineStatusKey = "settingsShowOnlineStatus"
     private let allowBrowsingKey = "settingsAllowBrowsing"
 
     /// Default patterns shipped on first launch. Prefix `slsk_` catches bot accounts
@@ -257,9 +249,6 @@ final class SettingsState: DownloadSettingsProviding {
     var enableUPnP: Bool = true {
         didSet { save() }
     }
-    var maxDownloadSlots: Int = 5 {
-        didSet { save() }
-    }
     var maxUploadSlots: Int = 5 {
         didSet {
             guard !isLoading else { return }
@@ -285,8 +274,14 @@ final class SettingsState: DownloadSettingsProviding {
     /// never assigned to the manager's limiter.
     var onUploadSpeedLimitChange: ((Int) -> Void)?
     var downloadSpeedLimit: Int = 0 {
-        didSet { save() }
+        didSet {
+            guard !isLoading else { return }
+            save()
+            onDownloadSpeedLimitChange?(downloadSpeedLimit)
+        }
     }
+    /// KB/s, 0 = unlimited.
+    var onDownloadSpeedLimitChange: ((Int) -> Void)?
 
     // MARK: - Search Settings
     /// Maximum number of search results to collect (0 = unlimited)
@@ -359,35 +354,22 @@ final class SettingsState: DownloadSettingsProviding {
     var onSearchResponsePolicyChange: ((SearchResponsePolicy) -> Void)?
 
     // MARK: - Shares Settings
-    var rescanOnStartup: Bool = true {
-        didSet { save() }
-    }
     var shareHiddenFiles: Bool = false {
-        didSet { save() }
+        didSet {
+            guard !isLoading else { return }
+            save()
+            onShareHiddenFilesChange?(shareHiddenFiles)
+        }
     }
+    var onShareHiddenFilesChange: ((Bool) -> Void)?
 
     // MARK: - Metadata Settings
-    var autoFetchMetadata: Bool = true {
-        didSet { save() }
-    }
-    var autoFetchAlbumArt: Bool = true {
-        didSet { save() }
-    }
-    var embedAlbumArt: Bool = true {
-        didSet { save() }
-    }
     var setFolderIcons: Bool = true {
         didSet {
             guard !isLoading else { return }
             save()
             onDownloadSettingsChange?()
         }
-    }
-    var organizeDownloads: Bool = false {
-        didSet { save() }
-    }
-    var organizationPattern: String = "{artist}/{album}/{track} - {title}" {
-        didSet { save() }
     }
 
     // MARK: - Chat Settings
@@ -440,12 +422,14 @@ final class SettingsState: DownloadSettingsProviding {
     }
 
     // MARK: - Privacy Settings
-    var showOnlineStatus: Bool = true {
-        didSet { save() }
-    }
     var allowBrowsing: Bool = true {
-        didSet { save() }
+        didSet {
+            guard !isLoading else { return }
+            save()
+            onAllowBrowsingChange?(allowBrowsing)
+        }
     }
+    var onAllowBrowsingChange: ((Bool) -> Void)?
 
     /// When true, peers whose usernames match any pattern in `blockedUsernamePatterns`
     /// have their upload requests silently rejected.
@@ -514,7 +498,6 @@ final class SettingsState: DownloadSettingsProviding {
     private func persistToUserDefaults() {
         defaults.set(listenPort, forKey: listenPortKey)
         defaults.set(enableUPnP, forKey: enableUPnPKey)
-        defaults.set(maxDownloadSlots, forKey: maxDownloadSlotsKey)
         defaults.set(maxUploadSlots, forKey: maxUploadSlotsKey)
         defaults.set(uploadSpeedLimit, forKey: uploadSpeedLimitKey)
         defaults.set(downloadSpeedLimit, forKey: downloadSpeedLimitKey)
@@ -547,15 +530,8 @@ final class SettingsState: DownloadSettingsProviding {
         defaults.set(autoJoinRooms, forKey: autoJoinRoomsKey)
         defaults.set(enableNotifications, forKey: enableNotificationsKey)
         defaults.set(notificationSound, forKey: notificationSoundEnabledKey)
-        defaults.set(rescanOnStartup, forKey: rescanOnStartupKey)
         defaults.set(shareHiddenFiles, forKey: shareHiddenFilesKey)
-        defaults.set(autoFetchMetadata, forKey: autoFetchMetadataKey)
-        defaults.set(autoFetchAlbumArt, forKey: autoFetchAlbumArtKey)
-        defaults.set(embedAlbumArt, forKey: embedAlbumArtKey)
         defaults.set(setFolderIcons, forKey: setFolderIconsKey)
-        defaults.set(organizeDownloads, forKey: organizeDownloadsKey)
-        defaults.set(organizationPattern, forKey: organizationPatternKey)
-        defaults.set(showOnlineStatus, forKey: showOnlineStatusKey)
         defaults.set(allowBrowsing, forKey: allowBrowsingKey)
     }
 
@@ -565,7 +541,6 @@ final class SettingsState: DownloadSettingsProviding {
             try await SettingsRepository.setMany([
                 SettingRecord.create(key: "listenPort", value: listenPort),
                 SettingRecord.create(key: "enableUPnP", value: enableUPnP),
-                SettingRecord.create(key: "maxDownloadSlots", value: maxDownloadSlots),
                 SettingRecord.create(key: "maxUploadSlots", value: maxUploadSlots),
                 SettingRecord.create(key: "uploadSpeedLimit", value: uploadSpeedLimit),
                 SettingRecord.create(key: "downloadSpeedLimit", value: downloadSpeedLimit),
@@ -600,9 +575,6 @@ final class SettingsState: DownloadSettingsProviding {
         }
         if defaults.object(forKey: enableUPnPKey) != nil {
             enableUPnP = defaults.bool(forKey: enableUPnPKey)
-        }
-        if defaults.object(forKey: maxDownloadSlotsKey) != nil {
-            maxDownloadSlots = defaults.integer(forKey: maxDownloadSlotsKey)
         }
         if defaults.object(forKey: maxUploadSlotsKey) != nil {
             maxUploadSlots = defaults.integer(forKey: maxUploadSlotsKey)
@@ -691,32 +663,11 @@ final class SettingsState: DownloadSettingsProviding {
         if defaults.object(forKey: notificationSoundEnabledKey) != nil {
             notificationSound = defaults.bool(forKey: notificationSoundEnabledKey)
         }
-        if defaults.object(forKey: rescanOnStartupKey) != nil {
-            rescanOnStartup = defaults.bool(forKey: rescanOnStartupKey)
-        }
         if defaults.object(forKey: shareHiddenFilesKey) != nil {
             shareHiddenFiles = defaults.bool(forKey: shareHiddenFilesKey)
         }
-        if defaults.object(forKey: autoFetchMetadataKey) != nil {
-            autoFetchMetadata = defaults.bool(forKey: autoFetchMetadataKey)
-        }
-        if defaults.object(forKey: autoFetchAlbumArtKey) != nil {
-            autoFetchAlbumArt = defaults.bool(forKey: autoFetchAlbumArtKey)
-        }
-        if defaults.object(forKey: embedAlbumArtKey) != nil {
-            embedAlbumArt = defaults.bool(forKey: embedAlbumArtKey)
-        }
         if defaults.object(forKey: setFolderIconsKey) != nil {
             setFolderIcons = defaults.bool(forKey: setFolderIconsKey)
-        }
-        if defaults.object(forKey: organizeDownloadsKey) != nil {
-            organizeDownloads = defaults.bool(forKey: organizeDownloadsKey)
-        }
-        if let pattern = defaults.string(forKey: organizationPatternKey) {
-            organizationPattern = pattern
-        }
-        if defaults.object(forKey: showOnlineStatusKey) != nil {
-            showOnlineStatus = defaults.bool(forKey: showOnlineStatusKey)
         }
         if defaults.object(forKey: allowBrowsingKey) != nil {
             allowBrowsing = defaults.bool(forKey: allowBrowsingKey)
@@ -778,7 +729,6 @@ final class SettingsState: DownloadSettingsProviding {
 
             listenPort = value("listenPort", default: listenPort)
             enableUPnP = value("enableUPnP", default: enableUPnP)
-            maxDownloadSlots = value("maxDownloadSlots", default: maxDownloadSlots)
             maxUploadSlots = value("maxUploadSlots", default: maxUploadSlots)
             uploadSpeedLimit = value("uploadSpeedLimit", default: uploadSpeedLimit)
             downloadSpeedLimit = value("downloadSpeedLimit", default: downloadSpeedLimit)
@@ -802,6 +752,9 @@ final class SettingsState: DownloadSettingsProviding {
         onSearchResponsePolicyChange?(searchResponsePolicy)
         onMaxUploadSlotsChange?(maxUploadSlots)
         onUploadSpeedLimitChange?(uploadSpeedLimit)
+        onDownloadSpeedLimitChange?(downloadSpeedLimit)
+        onShareHiddenFilesChange?(shareHiddenFiles)
+        onAllowBrowsingChange?(allowBrowsing)
         onDownloadSettingsChange?()
     }
 }
