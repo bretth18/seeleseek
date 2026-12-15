@@ -38,12 +38,11 @@ Configure the profile that other users see:
 - **Enable UPnP** — Configures the router port forwarding automatically. The default is on.
 
 ### Transfer Slots
-- **Max Download Slots** — The number of parallel downloads. 1 to 20. The default is 5.
 - **Max Upload Slots** — The number of parallel uploads. 1 to 20. The default is 5.
 
 ### Speed Limits
-- **Upload Limit** — KB/s. 0 is no limit. The default is 0.
-- **Download Limit** — KB/s. 0 is no limit. The default is 0.
+- **Upload Limit** — The maximum speed of all uploads together, in KB/s. 0 is no limit. The default is 0.
+- **Download Limit** — The maximum speed of all downloads together, in KB/s. 0 is no limit. The default is 0.
 
 ## Shares
 
@@ -51,16 +50,8 @@ See [Share Files](/docs/guide/sharing) for the configuration of shared folders.
 
 ## Metadata
 
-### Auto-fetch
-- **Fetch metadata automatically** — Gets the track data after a download. The default is on.
-- **Fetch album art** — Downloads the cover art. The default is on.
-- **Embed album art in files** — Writes the art into the audio tags. The default is on.
-- **Set album art as folder icon** — Sets the macOS folder icon. The default is on.
-
-### Organization
-- **Organize downloads automatically** — Renames and moves files by their metadata. The default is off.
-- **Pattern** — The template for the organization, for example `{artist}/{album}/{track} - {title}`.
-- These tokens are available: `{artist}`, `{album}`, `{track}`, `{title}`, `{year}`.
+### Downloads
+- **Set album art as folder icon** — Uses the album art of a download as the macOS folder icon. The default is on.
 
 ## Chat
 
@@ -82,8 +73,7 @@ See [Share Files](/docs/guide/sharing) for the configuration of shared folders.
 ## Privacy
 
 ### Visibility
-- **Show online status** — Other users see you as online. The default is on.
-- **Allow users to browse my files** — Other users can see your share tree. The default is on.
+- **Allow users to browse my files** — Other users can see your share tree. When this setting is off, other users get an empty list. Search results and downloads are not affected. The default is on.
 
 ### Search Responses
 - **Respond to search requests** — Your files show in the searches of other users. The default is on.

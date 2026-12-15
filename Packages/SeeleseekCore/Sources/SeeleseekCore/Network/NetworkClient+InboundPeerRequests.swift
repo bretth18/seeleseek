@@ -67,7 +67,7 @@ extension NetworkClient {
         let isBuddy = isBuddy(username)
         logger.info("Shares request from \(username) (buddy=\(isBuddy))")
 
-        let fileIndex = await shareManager.fileIndex
+        let fileIndex = allowBrowsing ? await shareManager.fileIndex : []
         let (publicDirs, privateDirs) = await Self.buildSharesDirectories(fileIndex: fileIndex, isBuddy: isBuddy)
 
         logger.info("Sending \(publicDirs.count) public + \(privateDirs.count) private directories to \(username)")

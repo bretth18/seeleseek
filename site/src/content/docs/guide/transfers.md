@@ -104,23 +104,17 @@ The **Artist - Album** template, and custom templates with `{artist}` or `{album
 
 In **Settings > Network > Transfer Slots**:
 
-- **Max Download Slots** — 1 to 20. The default is 5.
 - **Max Upload Slots** — 1 to 20. The default is 5.
 
 ### Speed Limits
 
 In **Settings > Network > Speed Limits**:
 
-- **Upload Limit** — KB/s. 0 is no limit.
-- **Download Limit** — KB/s. 0 is no limit.
+- **Upload Limit** — The maximum speed of all uploads together, in KB/s. 0 is no limit.
+- **Download Limit** — The maximum speed of all downloads together, in KB/s. 0 is no limit.
 
 ## Metadata
 
-seeleseek can get and apply metadata for downloaded audio files automatically. Configure this function in **Settings > Metadata**:
+In **Settings > Metadata**:
 
-- **Fetch metadata automatically** — Gets the track data after a download.
-- **Fetch album art** — Downloads the cover art.
-- **Embed album art in files** — Writes the art into the tags of the audio file.
-- **Set album art as folder icon** — Uses the cover art as the macOS folder icon.
-
-The app can also organize files automatically. This function renames and moves files by their metadata. It uses a pattern, for example `{artist}/{album}/{track} - {title}`.
+- **Set album art as folder icon** — Uses the album art of a download as the macOS folder icon.

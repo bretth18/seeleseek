@@ -18,6 +18,8 @@ public actor DownloadManager {
     /// Nil until the app pushes — path helpers fall back to defaults.
     private var settings: DownloadSettingsSnapshot?
 
+    private let rateLimiter = TransferRateLimiter()
+
     // MARK: - Pending Downloads
     // Maps token to pending download info
     private var pendingDownloads: [UInt32: PendingDownload] = [:]
@@ -341,6 +343,11 @@ public actor DownloadManager {
     /// synchronously; the app re-pushes whenever the source values change.
     public func updateSettings(_ snapshot: DownloadSettingsSnapshot) {
         settings = snapshot
+    }
+
+    /// 0 = unlimited.
+    public func setDownloadSpeedLimit(kbPerSecond: Int) {
+        rateLimiter.setLimit(bytesPerSecond: kbPerSecond > 0 ? Int64(kbPerSecond) * 1024 : 0)
     }
 
     // MARK: - Download API
@@ -1329,6 +1336,9 @@ public actor DownloadManager {
 
         logger.info("Receiving file data, expected size: \(expectedSize) bytes")
 
+        var timing = ReceiveTiming(path: "outbound")
+        defer { logger.notice("Download timing \(timing.summary(bytes: bytesReceived - min(bytesReceived, resumeOffset)), privacy: .public)") }
+
         // Receive data in chunks
         while bytesReceived < expectedSize {
             if isCancelled(transferId) {
@@ -1337,7 +1347,9 @@ public actor DownloadManager {
                 connection.cancel()
                 throw DownloadError.cancelledByUser
             }
-            let (chunk, isComplete) = try await receiveChunkWithStatus(connection: connection)
+            let waitStart = ContinuousClock.now
+            let (chunk, isComplete, arrivedAt) = try await receiveChunkWithStatus(connection: connection, maxLength: rateLimiter.maxChunk)
+            timing.recordChunk(chunk.count, waited: arrivedAt - waitStart)
 
             if chunk.isEmpty && isComplete {
                 // Connection closed with no more data
@@ -1350,6 +1362,11 @@ public actor DownloadManager {
             try await fileIO.write(chunk)
             bytesReceived += UInt64(chunk.count)
             networkClient?.peerConnectionPool.recordBytesReceived(UInt64(chunk.count))
+            let pace = rateLimiter.consume(chunk.count)
+            if pace > .zero, bytesReceived < expectedSize {
+                try? await Task.sleep(for: pace)
+                timing.recordPacing(pace)
+            }
 
             // Update progress at most 2×/s — chunks arrive up to hundreds
             // of times per second and each row update is a full observable
@@ -1360,10 +1377,7 @@ public actor DownloadManager {
                 let sessionBytes = bytesReceived > resumeOffset ? bytesReceived - resumeOffset : 0
                 let speed = elapsed > 0 ? Int64(Double(sessionBytes) / elapsed) : 0
 
-                await transferState?.updateTransfer(id: transferId) { [bytesReceived] t in
-                    t.bytesTransferred = bytesReceived
-                    t.speed = speed
-                }
+                transferState?.postProgress(id: transferId, bytes: bytesReceived, speed: speed)
             }
 
             // If this was the final chunk, exit loop
@@ -1401,7 +1415,9 @@ public actor DownloadManager {
         logger.info("File transfer complete and verified: \(actualSize) bytes received")
     }
 
-    private func receiveChunkWithStatus(connection: NWConnection, timeout: TimeInterval = 30) async throws -> (Data, Bool) {
+    /// The arrival time is taken before this actor is re-entered, so actor
+    /// contention is not counted as socket wait.
+    private func receiveChunkWithStatus(connection: NWConnection, maxLength: Int, timeout: TimeInterval = 30) async throws -> (Data, Bool, ContinuousClock.Instant) {
         // Race the receive against a 30s stall timeout (same shape as the
         // inbound path). Without it, a half-open peer suspends the receive
         // continuation forever and the row sticks `.transferring`. On timeout
@@ -1409,11 +1425,11 @@ public actor DownloadManager {
         // child exits. A `nil` race result is the timeout sentinel; we prefer
         // a real data result so a chunk that arrives simultaneously with the
         // timeout is never discarded.
-        try await withThrowingTaskGroup(of: Optional<(Data, Bool)>.self) { group in
+        try await withThrowingTaskGroup(of: Optional<(Data, Bool, ContinuousClock.Instant)>.self) { group in
             group.addTask {
                 try await withTaskCancellationHandler {
-                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, Bool), Error>) in
-                        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024 * 1024) { data, _, isComplete, error in
+                    let (data, isComplete) = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, Bool), Error>) in
+                        connection.receive(minimumIncompleteLength: 1, maximumLength: maxLength) { data, _, isComplete, error in
                             if let error {
                                 continuation.resume(throwing: error)
                             } else if let data, !data.isEmpty {
@@ -1425,6 +1441,7 @@ public actor DownloadManager {
                             }
                         }
                     }
+                    return (data, isComplete, .now)
                 } onCancel: {
                     connection.cancel()
                 }
@@ -2334,6 +2351,9 @@ public actor DownloadManager {
         // then check if we got enough bytes
         var lastDataTime = Date()
 
+        var timing = ReceiveTiming(path: "inbound")
+        defer { logger.notice("Download timing \(timing.summary(bytes: bytesReceived - min(bytesReceived, resumeOffset)), privacy: .public)") }
+
         // Nicotine+ approach: receive until connection ACTUALLY closes, then verify byte count
         // Don't use artificial timeouts that could cut off slow transfers
         receiveLoop: while true {
@@ -2345,6 +2365,8 @@ public actor DownloadManager {
             }
             // Receive data - no artificial timeout that returns fake completion
             let chunkResult: PeerConnection.FileChunkResult
+            let waitStart = ContinuousClock.now
+            var arrivedAt = waitStart
             do {
                 // 30s no-data window matches Nicotine+'s stall threshold. The
                 // previous 60s value let half-dead peers freeze the row at e.g.
@@ -2356,10 +2378,11 @@ public actor DownloadManager {
                 // callback inside `receiveFileChunk` never fires, the child
                 // task's continuation stays pending, and the task group waits
                 // on the orphan forever — defeating the timeout entirely.
-                chunkResult = try await withThrowingTaskGroup(of: PeerConnection.FileChunkResult?.self) { group in
+                let maxChunk = rateLimiter.maxChunk
+                (chunkResult, arrivedAt) = try await withThrowingTaskGroup(of: (PeerConnection.FileChunkResult, ContinuousClock.Instant)?.self) { group in
                     group.addTask {
                         try await withTaskCancellationHandler {
-                            try await connection.receiveFileChunk()
+                            (try await connection.receiveFileChunk(maxLength: maxChunk), .now)
                         } onCancel: {
                             // PeerConnection.disconnect() is actor-isolated; hop
                             // briefly to call it. The receive callback fires
@@ -2424,11 +2447,17 @@ public actor DownloadManager {
 
             switch chunkResult {
             case .data(let chunk), .dataWithCompletion(let chunk):
+                timing.recordChunk(chunk.count, waited: arrivedAt - waitStart)
                 if !chunk.isEmpty {
                     try await fileIO.write(chunk)
                     bytesReceived += UInt64(chunk.count)
                     networkClient?.peerConnectionPool.recordBytesReceived(UInt64(chunk.count))
                     lastDataTime = Date()  // Reset timeout tracker
+                    let pace = rateLimiter.consume(chunk.count)
+                    if pace > .zero, bytesReceived < expectedSize {
+                        try? await Task.sleep(for: pace)
+                        timing.recordPacing(pace)
+                    }
 
                     // Update progress at most 2×/s (see outgoing-F loop).
                     if Date().timeIntervalSince(lastProgressUpdate) >= 0.5 {
@@ -2437,10 +2466,7 @@ public actor DownloadManager {
                         let sessionBytes = bytesReceived > resumeOffset ? bytesReceived - resumeOffset : 0
                         let speed = elapsed > 0 ? Int64(Double(sessionBytes) / elapsed) : 0
 
-                        await transferState?.updateTransfer(id: transferId) { [bytesReceived] t in
-                            t.bytesTransferred = bytesReceived
-                            t.speed = speed
-                        }
+                        transferState?.postProgress(id: transferId, bytes: bytesReceived, speed: speed)
                     }
                 }
 
@@ -3327,6 +3353,10 @@ public actor DownloadManager {
 
     internal func _seedPendingDownloadForTest(_ pending: PendingDownload, token: UInt32) {
         pendingDownloads[token] = pending
+    }
+
+    internal func _registerPendingFileTransferForTest(_ pending: PendingFileTransfer) {
+        pendingFileTransfersByUser[pending.username, default: []].append(pending)
     }
 
     internal func _setSettingsForTest(_ settings: DownloadSettingsSnapshot) {

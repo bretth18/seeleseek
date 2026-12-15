@@ -346,6 +346,17 @@ public actor ShareManager {
     /// True while a rescan is running or queued on the chain; folds
     /// concurrent `rescanAll` requests into one.
     private var rescanPending = false
+    private var shareHiddenFiles = false
+
+    /// Queued behind any running scan, which may have read the old value.
+    public func setShareHiddenFiles(_ share: Bool) {
+        guard share != shareHiddenFiles else { return }
+        shareHiddenFiles = share
+        guard !sharedFolders.isEmpty else { return }
+        enqueueScan { [weak self] in
+            await self?.performRescanAll()
+        }
+    }
 
     @discardableResult
     private func enqueueScan(_ operation: @escaping @Sendable () async -> Void) -> Task<Void, Never> {
@@ -507,7 +518,8 @@ public actor ShareManager {
             at: folderURL,
             folderID: folderID,
             visibility: folderVisibility,
-            displayName: folderDisplayName
+            displayName: folderDisplayName,
+            includeHidden: shareHiddenFiles
         )
     }
 
@@ -516,13 +528,14 @@ public actor ShareManager {
         at folderURL: URL,
         folderID: UUID,
         visibility: Visibility,
-        displayName: String
+        displayName: String,
+        includeHidden: Bool
     ) async -> ScanResult? {
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(
             at: folderURL,
             includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles]
+            options: includeHidden ? [] : [.skipsHiddenFiles]
         ) else {
             return nil
         }

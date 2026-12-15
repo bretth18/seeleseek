@@ -56,7 +56,6 @@ struct NetworkSettingsSection: View {
             }
 
             settingsGroup("Transfer Slots") {
-                settingsStepper("Max Download Slots", value: $settings.maxDownloadSlots, range: 1...20)
                 settingsStepper("Max Upload Slots", value: $settings.maxUploadSlots, range: 1...20)
             }
 

@@ -398,6 +398,12 @@ public actor NetworkClient {
         searchResponsePolicy = policy
     }
 
+    public private(set) var allowBrowsing = true
+
+    public func setAllowBrowsing(_ allow: Bool) {
+        allowBrowsing = allow
+    }
+
     /// Lowercased usernames of the user's buddy list, pushed by the app
     /// whenever it changes. Used by the shares-reply and distributed-search
     /// handlers to decide whether to expose folders marked `.buddies`.

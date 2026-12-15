@@ -52,6 +52,7 @@ public actor UploadManager {
     }
     public var maxQueuedPerUser = 50  // Max files queued per user (nicotine+ default)
     public var uploadSpeedLimit: Int64? = nil  // bytes per second, nil = unlimited
+    private let rateLimiter = TransferRateLimiter()
 
     /// Update the concurrent-upload cap. If the cap grew, kick `processQueue()`
     /// so waiting uploads can pick up the newly freed slots without having to
@@ -1136,7 +1137,6 @@ public actor UploadManager {
 
         var bytesSent: UInt64 = offset
         let startTime = Date()
-        let chunkSize = 65536  // 64KB chunks
         var lastProgressUpdate = Date()
 
         // Teardown lets cancelUpload unblock a wedged send.
@@ -1154,7 +1154,7 @@ public actor UploadManager {
                     return
                 }
 
-                guard let chunk = try await fileIO.read(upTo: chunkSize), !chunk.isEmpty else {
+                guard let chunk = try await fileIO.read(upTo: min(65536, rateLimiter.maxChunk)), !chunk.isEmpty else {
                     break
                 }
 
@@ -1176,21 +1176,11 @@ public actor UploadManager {
                     lastProgressUpdate = Date()
                     let elapsed = Date().timeIntervalSince(startTime)
                     let speed = elapsed > 0 ? Int64(Double(bytesSent - offset) / elapsed) : 0
-                    await transferState?.updateTransfer(id: transferId) { [bytesSent] t in
-                        t.bytesTransferred = bytesSent
-                        t.speed = speed
-                    }
+                    transferState?.postProgress(id: transferId, bytes: bytesSent, speed: speed)
                 }
 
-                // Respect speed limit if set (limit > 0 guards div-by-zero)
-                if let limit = uploadSpeedLimit, limit > 0 {
-                    let elapsed = Date().timeIntervalSince(startTime)
-                    let speed = elapsed > 0 ? Int64(Double(bytesSent - offset) / elapsed) : 0
-                    if speed > limit {
-                        let delay = Double(chunk.count) / Double(limit)
-                        try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
-                    }
-                }
+                let pace = rateLimiter.consume(chunk.count)
+                if pace > .zero { try? await Task.sleep(for: pace) }
             }
 
             // Re-check cancel before completing — don't record a
@@ -1449,6 +1439,7 @@ public actor UploadManager {
     /// Set upload speed limit in KB/s. <= 0 means unlimited.
     public func setUploadSpeedLimit(kbPerSecond: Int) {
         uploadSpeedLimit = kbPerSecond > 0 ? Int64(kbPerSecond) * 1024 : nil
+        rateLimiter.setLimit(bytesPerSecond: uploadSpeedLimit ?? 0)
         logger.info("Upload speed limit set to \(kbPerSecond) KB/s")
     }
 
@@ -1680,7 +1671,6 @@ public actor UploadManager {
             return
         }
 
-        let chunkSize = 65536  // 64KB chunks (match direct upload path)
         var bytesSent: UInt64 = offset
         let startTime = Date()
         var lastProgressUpdate = Date()
@@ -1700,7 +1690,7 @@ public actor UploadManager {
                     return
                 }
 
-                guard let chunk = try await fileIO.read(upTo: chunkSize), !chunk.isEmpty else {
+                guard let chunk = try await fileIO.read(upTo: min(65536, rateLimiter.maxChunk)), !chunk.isEmpty else {
                     break
                 }
 
@@ -1725,21 +1715,11 @@ public actor UploadManager {
                     let bytesTransferred = bytesSent - offset
                     let speed = elapsed > 0 ? Int64(Double(bytesTransferred) / elapsed) : 0
 
-                    await transferState?.updateTransfer(id: transferId) { [bytesSent] t in
-                        t.bytesTransferred = bytesSent
-                        t.speed = speed
-                    }
+                    transferState?.postProgress(id: transferId, bytes: bytesSent, speed: speed)
                 }
 
-                // Respect speed limit if set (limit > 0 guards div-by-zero)
-                if let limit = uploadSpeedLimit, limit > 0 {
-                    let elapsed = Date().timeIntervalSince(startTime)
-                    let speed = elapsed > 0 ? Int64(Double(bytesSent - offset) / elapsed) : 0
-                    if speed > limit {
-                        let delay = Double(chunk.count) / Double(limit)
-                        try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
-                    }
-                }
+                let pace = rateLimiter.consume(chunk.count)
+                if pace > .zero { try? await Task.sleep(for: pace) }
             }
 
             // Re-check cancel before completing — don't record a
